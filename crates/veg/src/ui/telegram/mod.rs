@@ -585,7 +585,15 @@ fn render_keyword_matches(ui: &mut egui::Ui, state: &mut AppState) {
 }
 
 fn render_empty_state(ui: &mut egui::Ui, state: &mut AppState) {
-    ui.add_space(40.0);
+    ui.add_space(20.0);
+
+    // Show scraper status if there's activity
+    if state.tg_scraper_running || !state.tg_scraper_log.is_empty() || state.tg_scraper_exit_msg.is_some() {
+        render_scraper_status(ui, state);
+        return;
+    }
+
+    ui.add_space(20.0);
     ui.vertical_centered(|ui| {
         ui.label(egui::RichText::new("Telegram Monitor").size(14.0).color(DIM));
         ui.add_space(12.0);
@@ -612,6 +620,58 @@ fn render_empty_state(ui: &mut egui::Ui, state: &mut AppState) {
                 .color(egui::Color32::from_rgb(80, 200, 80)),
         );
     });
+}
+
+fn render_scraper_status(ui: &mut egui::Ui, state: &AppState) {
+    ui.vertical_centered(|ui| {
+        let (status_text, status_color) = if state.tg_scraper_running {
+            ("SCRAPER RUNNING", GREEN)
+        } else {
+            ("SCRAPER STOPPED", RED)
+        };
+        ui.label(egui::RichText::new(status_text).size(12.0).color(status_color).strong());
+        ui.add_space(4.0);
+
+        if let Some(ref exit_msg) = state.tg_scraper_exit_msg {
+            ui.label(egui::RichText::new(exit_msg).size(11.0).color(ORANGE));
+            ui.add_space(8.0);
+        }
+
+        if state.tg_scraper_running {
+            ui.label(
+                egui::RichText::new("Waiting for messages from Telegram...")
+                    .size(10.0)
+                    .color(DIM),
+            );
+        }
+    });
+
+    if !state.tg_scraper_log.is_empty() {
+        ui.add_space(12.0);
+        ui.label(egui::RichText::new("Scraper Log").size(10.0).color(DIM).strong());
+        ui.add_space(4.0);
+
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgb(5, 5, 5))
+            .stroke(egui::Stroke::new(1.0, BORDER))
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("scraper_log_scroll")
+                    .max_height(300.0)
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        for line in &state.tg_scraper_log {
+                            ui.label(
+                                egui::RichText::new(line)
+                                    .size(9.0)
+                                    .color(if line.starts_with("[stderr]") { RED } else { DIM })
+                                    .family(egui::FontFamily::Monospace),
+                            );
+                        }
+                    });
+            });
+    }
 }
 
 fn format_timestamp(ts: &str) -> String {

@@ -186,6 +186,14 @@ fn main() {
         }
     });
 
+    // Telegram Scraper auto-start
+    let event_tx_scraper = event_tx.clone();
+    rt.spawn(async move {
+        // Wait a moment for the server to be ready
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        start_telegram_scraper(event_tx_scraper).await;
+    });
+
     // Narrative Pipeline DB polling task
     let event_tx_narrative = event_tx.clone();
     rt.spawn(async move {
@@ -295,6 +303,162 @@ async fn telegram_batch_handler(
         let _ = tg_tx.send(tg_msg);
     }
     axum::Json(serde_json::json!({ "success": true }))
+}
+
+async fn start_telegram_scraper(
+    event_tx: tokio::sync::mpsc::UnboundedSender<bridge::BackendEvent>,
+) {
+    let scraper_dir = std::path::PathBuf::from("scrapers/telegram_scraper");
+    let config_path = scraper_dir.join("config.json");
+    let script_path = scraper_dir.join("tg_scraper.py");
+
+    // Check if config exists
+    if !config_path.exists() {
+        let _ = event_tx.send(bridge::BackendEvent::ScraperExited(
+            "No config.json found. Use the Telegram tab to connect your account.".into(),
+        ));
+        return;
+    }
+
+    if !script_path.exists() {
+        let _ = event_tx.send(bridge::BackendEvent::ScraperExited(
+            "tg_scraper.py not found in scrapers/telegram_scraper/".into(),
+        ));
+        return;
+    }
+
+    // Find Python
+    let python = find_python().unwrap_or_else(|| {
+        let _ = event_tx.send(bridge::BackendEvent::ScraperExited(
+            "Python not found. Install Python 3 and try again.".into(),
+        ));
+        String::new()
+    });
+    if python.is_empty() {
+        return;
+    }
+
+    // Auto-install dependencies if needed
+    let requirements_path = scraper_dir.join("requirements.txt");
+    if requirements_path.exists() {
+        let _ = event_tx.send(bridge::BackendEvent::ScraperLog(
+            "Checking Python dependencies...".into(),
+        ));
+        let pip_result = tokio::process::Command::new(&python)
+            .args(["-m", "pip", "install", "-q", "-r"])
+            .arg(&requirements_path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await;
+        match pip_result {
+            Ok(status) if status.success() => {
+                let _ = event_tx.send(bridge::BackendEvent::ScraperLog(
+                    "Dependencies OK".into(),
+                ));
+            }
+            _ => {
+                let _ = event_tx.send(bridge::BackendEvent::ScraperLog(
+                    "Warning: could not install deps (pip). Trying anyway...".into(),
+                ));
+            }
+        }
+    }
+
+    // Check if a session file exists (first run needs interactive auth)
+    let has_session = scraper_dir.join("kakashi_session.session").exists();
+    if !has_session {
+        let _ = event_tx.send(bridge::BackendEvent::ScraperExited(
+            "First-time Telegram login required. Run once manually:\n  cd scrapers/telegram_scraper && python tg_scraper.py\nThis will ask for your phone verification code. After that, auto-start works.".into(),
+        ));
+        return;
+    }
+
+    // Spawn the scraper
+    let _ = event_tx.send(bridge::BackendEvent::ScraperLog(
+        "Starting Telegram scraper...".into(),
+    ));
+
+    let child = tokio::process::Command::new(&python)
+        .arg("-u") // unbuffered output
+        .arg(&script_path)
+        .current_dir(&scraper_dir)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn();
+
+    let mut child = match child {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = event_tx.send(bridge::BackendEvent::ScraperExited(
+                format!("Failed to start scraper: {}", e),
+            ));
+            return;
+        }
+    };
+
+    let _ = event_tx.send(bridge::BackendEvent::ScraperLog(
+        "Scraper process started".into(),
+    ));
+
+    // Read stdout line by line and forward as ScraperLog events
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    let tx_out = event_tx.clone();
+    let stdout_task = tokio::spawn(async move {
+        if let Some(stdout) = stdout {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let reader = BufReader::new(stdout);
+            let mut lines = reader.lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let _ = tx_out.send(bridge::BackendEvent::ScraperLog(line));
+            }
+        }
+    });
+
+    let tx_err = event_tx.clone();
+    let stderr_task = tokio::spawn(async move {
+        if let Some(stderr) = stderr {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let reader = BufReader::new(stderr);
+            let mut lines = reader.lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let _ = tx_err.send(bridge::BackendEvent::ScraperLog(
+                    format!("[stderr] {}", line),
+                ));
+            }
+        }
+    });
+
+    // Wait for process to exit
+    let status = child.wait().await;
+    stdout_task.abort();
+    stderr_task.abort();
+
+    let exit_msg = match status {
+        Ok(s) if s.success() => "Scraper exited normally".to_string(),
+        Ok(s) => format!("Scraper exited with code {}", s.code().unwrap_or(-1)),
+        Err(e) => format!("Scraper process error: {}", e),
+    };
+    let _ = event_tx.send(bridge::BackendEvent::ScraperExited(exit_msg));
+}
+
+fn find_python() -> Option<String> {
+    for cmd in ["python3", "python"] {
+        if let Ok(output) = std::process::Command::new(cmd)
+            .arg("--version")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .output()
+        {
+            if output.status.success() {
+                return Some(cmd.to_string());
+            }
+        }
+    }
+    None
 }
 
 async fn poll_narrative_data(

@@ -92,6 +92,8 @@ pub struct AppState {
     pub tg_channels: Vec<String>,
     pub tg_config_status: Option<String>,
     pub tg_scraper_running: bool,
+    pub tg_scraper_log: VecDeque<String>,
+    pub tg_scraper_exit_msg: Option<String>,
 
     // AI Command Bar
     pub ai_bar_open: bool,
@@ -140,6 +142,8 @@ impl Default for AppState {
             tg_channels: Vec::new(),
             tg_config_status: None,
             tg_scraper_running: false,
+            tg_scraper_log: VecDeque::with_capacity(50),
+            tg_scraper_exit_msg: None,
 
             ai_bar_open: false,
             ai_input: String::new(),

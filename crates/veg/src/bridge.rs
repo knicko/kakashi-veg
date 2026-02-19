@@ -28,6 +28,8 @@ pub enum BackendEvent {
         data_points: Vec<PipelineDataPoint>,
         outcomes: Vec<PipelineAlertOutcome>,
     },
+    ScraperLog(String),
+    ScraperExited(String),
     Error(String),
     AiTokenReceived(String),
     AiStreamDone,

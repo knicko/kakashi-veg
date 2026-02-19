@@ -71,6 +71,17 @@ impl VegApp {
                     self.state.narrative_outcomes = outcomes;
                     self.state.narrative_db_connected = true;
                 }
+                BackendEvent::ScraperLog(line) => {
+                    self.state.tg_scraper_running = true;
+                    self.state.tg_scraper_log.push_back(line);
+                    while self.state.tg_scraper_log.len() > 50 {
+                        self.state.tg_scraper_log.pop_front();
+                    }
+                }
+                BackendEvent::ScraperExited(reason) => {
+                    self.state.tg_scraper_running = false;
+                    self.state.tg_scraper_exit_msg = Some(reason);
+                }
                 BackendEvent::Error(msg) => {
                     tracing::error!("Backend error: {}", msg);
                 }
@@ -165,6 +176,15 @@ impl eframe::App for VegApp {
                             } else {
                                 egui::Color32::from_rgb(230, 150, 30)
                             }),
+                    );
+                    ui.separator();
+                    let (scraper_text, scraper_color) = if self.state.tg_scraper_running {
+                        ("SCRAPER: RUNNING", egui::Color32::from_rgb(74, 158, 74))
+                    } else {
+                        ("SCRAPER: OFF", egui::Color32::from_rgb(68, 68, 68))
+                    };
+                    ui.label(
+                        egui::RichText::new(scraper_text).size(10.0).color(scraper_color),
                     );
                 });
             });
