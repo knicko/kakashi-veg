@@ -1,0 +1,20 @@
+[package]
+name = "kakashi-server"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+kakashi-types = { path = "../types" }
+kakashi-db = { path = "../db" }
+kakashi-external = { path = "../external" }
+axum = { workspace = true }
+tower-http = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+jsonwebtoken = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }

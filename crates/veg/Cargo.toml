@@ -1,0 +1,23 @@
+[package]
+name = "kakashi-veg"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+kakashi-types = { path = "../types" }
+kakashi-db = { path = "../db" }
+kakashi-server = { path = "../server" }
+kakashi-external = { path = "../external" }
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+egui_plot = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+chrono = { workspace = true }
+axum = { workspace = true }
+open = { workspace = true }
+dirs = "5"

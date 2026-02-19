@@ -1,0 +1,34 @@
+# Rust
+target/
+
+# Database (runtime-generated)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Environment & secrets
+.env
+*.session
+*.session-journal
+cookies.json
+
+# Runtime data
+data/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Claude local settings
+.claude/settings.local.json

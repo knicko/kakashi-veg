@@ -1,0 +1,12 @@
+[package]
+name = "kakashi-external"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+kakashi-types = { path = "../types" }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }

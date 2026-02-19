@@ -1,0 +1,10 @@
+{
+    "api_id": 12345678,
+    "api_hash": "your_api_hash_here",
+    "server_url": "http://localhost:3001",
+    "monitor_chats": [
+        "@somechannel",
+        "@anotherchannel",
+        "https://t.me/somechat"
+    ]
+}
